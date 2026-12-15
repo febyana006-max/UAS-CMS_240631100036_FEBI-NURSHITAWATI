@@ -1,0 +1,190 @@
+
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+class Kegiatan extends CI_Controller {
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->load->model('Kegiatan_model');
+        $this->load->helper('url');
+        $this->load->library('session');
+    }
+
+    // MENAMPILKAN DATA KEGIATAN
+    public function index()
+    {
+        $data['kegiatan'] = $this->Kegiatan_model->get_all();
+        $this->load->view('kegiatan/index', $data);
+    }
+
+    // HALAMAN TAMBAH
+    public function tambah()
+    {
+        $this->load->view('kegiatan/tambah');
+    }
+
+    // MENYIMPAN KEGIATAN BARU
+    public function simpan()
+    {
+        $this->load->library('form_validation');
+
+        $this->form_validation->set_rules('nama_kegiatan', 'Nama Kegiatan', 'required');
+        $this->form_validation->set_rules('tanggal', 'Tanggal', 'required');
+        $this->form_validation->set_rules('lokasi', 'Lokasi', 'required');
+        $this->form_validation->set_rules('deskripsi', 'Deskripsi', 'required');
+        $this->form_validation->set_rules('status', 'Status', 'required');
+
+        if ($this->form_validation->run() == FALSE) {
+            $this->load->view('kegiatan/tambah');
+            return;
+        }
+
+        $config['upload_path'] = './assets/uploads/kegiatan/';
+        $config['allowed_types'] = 'jpg|jpeg|png|webp';
+        $config['max_size'] = 2048;
+        $config['encrypt_name'] = TRUE;
+
+        $this->load->library('upload', $config);
+
+        if (!$this->upload->do_upload('foto')) {
+            $data['error_upload'] = $this->upload->display_errors();
+            $this->load->view('kegiatan/tambah', $data);
+            return;
+        }
+
+        $upload_data = $this->upload->data();
+
+        $data = array(
+            'nama_kegiatan' => $this->input->post('nama_kegiatan', TRUE),
+            'tanggal'       => $this->input->post('tanggal', TRUE),
+            'lokasi'        => $this->input->post('lokasi', TRUE),
+            'deskripsi'     => $this->input->post('deskripsi', TRUE),
+            'status'        => $this->input->post('status', TRUE),
+            'foto'          => $upload_data['file_name']
+        );
+
+        $this->Kegiatan_model->insert($data);
+
+        $this->session->set_flashdata(
+            'pesan',
+            'Data kegiatan berhasil ditambahkan!'
+        );
+
+        redirect('kegiatan');
+    }
+
+    // HALAMAN EDIT
+    public function edit($id)
+    {
+        $data['kegiatan'] = $this->Kegiatan_model->get_by_id($id);
+
+        if (!$data['kegiatan']) {
+            show_404();
+        }
+
+        $this->load->view('kegiatan/edit', $data);
+    }
+
+    // MEMPERBARUI KEGIATAN
+    public function update($id)
+    {
+        $kegiatan = $this->Kegiatan_model->get_by_id($id);
+
+        if (!$kegiatan) {
+            show_404();
+        }
+
+        $this->load->library('form_validation');
+
+        $this->form_validation->set_rules('nama_kegiatan', 'Nama Kegiatan', 'required');
+        $this->form_validation->set_rules('tanggal', 'Tanggal', 'required');
+        $this->form_validation->set_rules('lokasi', 'Lokasi', 'required');
+        $this->form_validation->set_rules('deskripsi', 'Deskripsi', 'required');
+        $this->form_validation->set_rules('status', 'Status', 'required');
+
+        if ($this->form_validation->run() == FALSE) {
+            $data['kegiatan'] = $kegiatan;
+            $this->load->view('kegiatan/edit', $data);
+            return;
+        }
+
+        $data = array(
+            'nama_kegiatan' => $this->input->post('nama_kegiatan', TRUE),
+            'tanggal'       => $this->input->post('tanggal', TRUE),
+            'lokasi'        => $this->input->post('lokasi', TRUE),
+            'deskripsi'     => $this->input->post('deskripsi', TRUE),
+            'status'        => $this->input->post('status', TRUE)
+        );
+
+        // JIKA ADMIN MEMILIH FOTO BARU
+        if (!empty($_FILES['foto']['name'])) {
+
+            $config['upload_path'] = './assets/uploads/kegiatan/';
+            $config['allowed_types'] = 'jpg|jpeg|png|webp';
+            $config['max_size'] = 2048;
+            $config['encrypt_name'] = TRUE;
+
+            $this->load->library('upload', $config);
+
+            if (!$this->upload->do_upload('foto')) {
+                $data['kegiatan'] = $kegiatan;
+                $data['error_upload'] = $this->upload->display_errors();
+                $this->load->view('kegiatan/edit', $data);
+                return;
+            }
+
+            $upload_data = $this->upload->data();
+
+            $data['foto'] = $upload_data['file_name'];
+
+            // HAPUS FOTO LAMA SETELAH FOTO BARU BERHASIL DIUNGGAH
+            if (!empty($kegiatan->foto)) {
+                $foto_lama = './assets/uploads/kegiatan/' . $kegiatan->foto;
+
+                if (file_exists($foto_lama)) {
+                    unlink($foto_lama);
+                }
+            }
+        }
+
+        $this->Kegiatan_model->update($id, $data);
+
+        $this->session->set_flashdata(
+            'pesan',
+            'Data kegiatan berhasil diperbarui!'
+        );
+
+        redirect('kegiatan');
+    }
+
+    // MENGHAPUS KEGIATAN
+    public function hapus($id)
+    {
+        $kegiatan = $this->Kegiatan_model->get_by_id($id);
+
+        if (!$kegiatan) {
+            show_404();
+        }
+
+        // HAPUS FILE FOTO
+        if (!empty($kegiatan->foto)) {
+            $foto = './assets/uploads/kegiatan/' . $kegiatan->foto;
+
+            if (file_exists($foto)) {
+                unlink($foto);
+            }
+        }
+
+        $this->Kegiatan_model->delete($id);
+
+        $this->session->set_flashdata(
+            'pesan',
+            'Data kegiatan berhasil dihapus!'
+        );
+
+        redirect('kegiatan');
+    }
+
+}
